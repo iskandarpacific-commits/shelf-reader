@@ -3,8 +3,9 @@ import { db } from './db.js';
 import { SHELVES, importFiles, enrichMissing, shortAuthor } from './library.js';
 import { $, el, openSheet, closeSheet, toast, hideToast, coverEl, glowColour, numWord, ago, chapterLabel, minutesLeftInChapter } from './ui.js';
 import { initReader, openBook, isOpen } from './reader.js';
+import { showOriginal } from './pdf.js';
 
-export const VERSION = '1.0.1';
+export const VERSION = '1.1.0';
 let books = [];
 let progress = new Map();
 
@@ -102,6 +103,17 @@ function bookSheet(b) {
     const st = p ? (p.finishedAt ? `Finished ${ago(p.finishedAt)}` : p.pct ? `${Math.floor(p.pct)}% read · ${chapterLabel(b, p.idx)}` : 'Not started') : 'Not started';
     t.appendChild(el('div', 'small', st)); t.lastChild.style.marginTop = '8px';
     head.appendChild(t); body.appendChild(head);
+    if (b.format === 'pdf') {
+      const orig = el('button', 'pill small-pill', 'Original PDF');
+      orig.onclick = async () => {
+        const f = await db.get('files', b.id + '.pdf');
+        if (!f) { toast('The original PDF is not on this phone'); return; }
+        closeSheet(); showOriginal(f.blob, b.title);
+      };
+      const row = el('div', 'orig'); row.appendChild(orig);
+      if (b.pdf && b.pdf.picturePages) row.appendChild(el('span', 'small', `${b.pdf.picturePages} picture page${b.pdf.picturePages === 1 ? '' : 's'} kept as images`));
+      body.appendChild(row);
+    }
     const acts = el('div', 'actions');
     const read = el('button', 'go', p && p.pct && !p.finishedAt ? 'Continue reading' : p && p.finishedAt ? 'Read again' : 'Start reading');
     read.onclick = async () => {
@@ -229,9 +241,13 @@ function sanitizeProgress(p) {
 async function onPick(e) {
   const files = e.target.files;
   if (!files || !files.length) return;
-  toast(`Opening ${files.length} file${files.length === 1 ? '' : 's'}…`, 0);
-  const s = await importFiles(files, (i, n) => toast(`Adding ${i} of ${n}…`, 0));
+  await runImport(files);
   e.target.value = '';
+}
+
+async function runImport(files) {
+  toast(`Opening ${files.length} file${files.length === 1 ? '' : 's'}…`, 0);
+  const s = await importFiles(files, (i, n, name, detail) => toast(detail ? `Turning ${name.replace(/\.pdf$/i, '')} into a book: ${detail}` + (n > 1 ? ` (book ${i} of ${n})` : '') : `Adding ${i} of ${n}…`, 0));
   hideToast();
   await renderHome();
   openSheet(b => {
@@ -256,6 +272,7 @@ async function boot() {
   $('scrim').onclick = closeSheet;
   await initReader(() => renderHome());
   await renderHome();
+  await takeShared();
   try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { /* ignore */ }
   enrichMissing().then(() => { if (!isOpen()) renderHome(); });
   window.addEventListener('online', () => enrichMissing().then(() => { if (!isOpen()) renderHome(); }));
@@ -268,6 +285,23 @@ async function boot() {
       else toast('Shelf updated', 2500, { label: 'Refresh', run: () => location.reload() });
     });
   }
+}
+
+// Books shared to Shelf from another app (Drive: Share > Shelf). The service worker parks them in a cache.
+async function takeShared() {
+  if (!/[?&]shared=1/.test(location.search) || !('caches' in window)) return;
+  history.replaceState(null, '', location.pathname);
+  try {
+    const c = await caches.open('shelf-inbox');
+    const files = [];
+    for (const req of await c.keys()) {
+      const r = await c.match(req);
+      const name = decodeURIComponent(new URL(req.url).pathname.split('/').pop());
+      files.push(new File([await r.blob()], name, { type: r.headers.get('content-type') || '' }));
+      await c.delete(req);
+    }
+    if (files.length) await runImport(files);
+  } catch (e) { toast('Could not open the shared files'); }
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

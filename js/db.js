@@ -55,6 +55,7 @@ export const db = {
       const t = d.transaction(['books', 'files', 'progress', 'highlights'], 'readwrite');
       t.objectStore('books').delete(id);
       t.objectStore('files').delete(id);
+      t.objectStore('files').delete(id + '.pdf');
       t.objectStore('progress').delete(id);
       hs.forEach(h => t.objectStore('highlights').delete(h.id));
       t.oncomplete = resolve; t.onerror = () => reject(t.error);
