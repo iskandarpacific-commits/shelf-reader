@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://books.google.com https://*.googleusercontent.com; font-src 'self'; connect-src 'self' https://www.googleapis.com https://books.google.com https://api.dictionaryapi.dev; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f0d0c">
+<meta name="robots" content="noindex,nofollow">
+<title>Shelf</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<script src="vendor/jszip.min.js" defer></script>
+<script type="module" src="js/app.js"></script>
+</head>
+<body class="night">
+<main id="home" class="screen on" aria-label="Library">
+  <div class="greet" id="greet"></div>
+  <h1 id="hello"></h1>
+  <section id="hero" hidden>
+    <div class="hero"><div class="glow" id="glow"></div><div id="heroCover"></div></div>
+    <div class="meta"><div class="l1" id="heroLine"></div><div class="bar"><i id="heroBar"></i></div><button class="go" id="heroGo">Continue reading</button></div>
+  </section>
+  <section id="empty" hidden>
+    <p class="empty-p">Your shelves are empty. Tap <b>Add books</b>, choose <b>Drive</b> in the picker, open your books folder and select them all at once. Duplicates are skipped for you.</p>
+    <button class="go" id="emptyAdd">Add books</button>
+  </section>
+  <blockquote class="quote" id="quote" hidden><p id="quoteText"></p><span id="quoteWhen"></span></blockquote>
+  <div id="shelves"></div>
+  <nav class="foot"><button id="btnSearch">Search</button><button id="btnAdd">Add</button><button id="btnSettings">Settings</button><span id="yearCount"></span></nav>
+  <input type="file" id="filePick" accept=".epub,application/epub+zip" multiple hidden>
+</main>
+
+<main id="read" class="screen" aria-label="Reader">
+  <header class="rtop"><button id="rBack" aria-label="Back to library">‹ Library</button><span id="rTitle"></span><button id="rToc">Contents</button></header>
+  <article class="page" id="page"></article>
+  <div class="chap-end" id="chapEnd"><button class="go" id="nextChap">Next chapter</button></div>
+  <footer class="rbot"><button id="rAa" aria-label="Reading settings">Aa</button><span id="rLeft"></span><span id="rPct"></span></footer>
+  <div class="prog"><i id="rProg"></i></div>
+  <div class="selbar" id="selbar" hidden><button data-act="hl">Highlight</button><button data-act="def">Define</button><button data-act="share">Share</button><button data-act="copy">Copy</button></div>
+</main>
+
+<div class="scrim" id="scrim" hidden></div>
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true"><div class="grab"></div><div id="sheetBody"></div></div>
+<div class="toast" id="toast" hidden></div>
+</body>
+</html>
