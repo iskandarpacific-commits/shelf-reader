@@ -8,7 +8,7 @@ import { reviewDue, startReview, highlightsSheet } from './review.js';
 import { claudeSettings } from './ask.js';
 import { voiceSheet } from './listen.js';
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 let books = [];
 let progress = new Map();
 

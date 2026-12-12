@@ -37,9 +37,9 @@ function buildAsk(ctx, chapters, question, opts = {}) {
 }
 
 // ---------- Claude ----------
-async function apiKey() { const c = await db.getMeta('claude', null); return c && c.key ? c.key : null; }
+export async function apiKey() { const c = await db.getMeta('claude', null); return c && c.key ? c.key : null; }
 
-async function callClaude(user, maxTokens = 3000) {
+export async function callClaude(user, maxTokens = 3000, system = RULES, effort = 'low') {
   const key = await apiKey();
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST', referrerPolicy: 'no-referrer',
@@ -48,7 +48,7 @@ async function callClaude(user, maxTokens = 3000) {
       'anthropic-beta': 'server-side-fallback-2026-07-01',
       'anthropic-dangerous-direct-browser-access': 'true'
     },
-    body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, output_config: { effort: 'low' }, fallbacks: 'default', system: RULES, messages: [{ role: 'user', content: user }] })
+    body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, output_config: { effort }, fallbacks: 'default', system, messages: [{ role: 'user', content: user }] })
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(r.status === 401 ? 'Your API key was not accepted' : r.status === 429 ? 'Too many requests, try again in a minute' : (j.error && j.error.message) || 'HTTP ' + r.status);
@@ -62,17 +62,17 @@ async function callClaude(user, maxTokens = 3000) {
 }
 
 // Hand-off to the Claude app/site on his own plan: the full prompt goes to the clipboard, a shorter one in the link.
-async function handOff(full, short) {
-  const prompt = `${RULES}\n\n${full}`;
+export async function handOff(full, short, system = RULES) {
+  const prompt = `${system}\n\n${full}`;
   let copied = false;
   try { await navigator.clipboard.writeText(prompt); copied = true; } catch (e) { /* clipboard blocked */ }
-  const q = `${RULES}\n\n${short}`;
+  const q = `${system}\n\n${short}`;
   const url = 'https://claude.ai/new' + (encodeURIComponent(q).length < 7500 ? '?q=' + encodeURIComponent(q) : '');
   window.open(url, '_blank', 'noopener,noreferrer');
   toast(copied ? 'Opening Claude. The full question is also copied: paste it if the box is empty.' : 'Opening Claude', 5000);
 }
 
-function answerBlock(b, text, cost) {
+export function answerBlock(b, text, cost) {
   const box = el('div', 'answer');
   text.split(/\n{2,}/).forEach(p => box.appendChild(el('p', null, p.replace(/\*\*/g, ''))));
   if (cost != null) box.appendChild(el('div', 'small', `Claude · about US$${cost < 0.01 ? cost.toFixed(3) : cost.toFixed(2)}`));
