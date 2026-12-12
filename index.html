@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://books.google.com https://*.googleusercontent.com; font-src 'self'; connect-src 'self' https://www.googleapis.com https://books.google.com https://api.dictionaryapi.dev; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://books.google.com https://*.googleusercontent.com; font-src 'self'; connect-src 'self' https://www.googleapis.com https://books.google.com https://api.dictionaryapi.dev; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0f0d0c">
 <meta name="robots" content="noindex,nofollow">
@@ -24,13 +24,13 @@
     <div class="meta"><div class="l1" id="heroLine"></div><div class="bar"><i id="heroBar"></i></div><button class="go" id="heroGo">Continue reading</button></div>
   </section>
   <section id="empty" hidden>
-    <p class="empty-p">Your shelves are empty. Tap <b>Add books</b>, choose <b>Drive</b> in the picker, open your books folder and select them all at once. Duplicates are skipped for you.</p>
+    <p class="empty-p">Your shelves are empty. Tap <b>Add books</b>, choose <b>Drive</b> in the picker, open your books folder and select them all at once (EPUB or PDF). Duplicates are skipped for you.</p>
     <button class="go" id="emptyAdd">Add books</button>
   </section>
   <blockquote class="quote" id="quote" hidden><p id="quoteText"></p><span id="quoteWhen"></span></blockquote>
   <div id="shelves"></div>
   <nav class="foot"><button id="btnSearch">Search</button><button id="btnAdd">Add</button><button id="btnSettings">Settings</button><span id="yearCount"></span></nav>
-  <input type="file" id="filePick" accept=".epub,.zip,application/epub+zip,application/zip" multiple hidden>
+  <input type="file" id="filePick" accept=".epub,.pdf,.zip,application/epub+zip,application/pdf,application/zip" multiple hidden>
 </main>
 
 <main id="read" class="screen" aria-label="Reader">

@@ -1,6 +1,7 @@
 // Import, dedupe, covers and shelves.
 import { db } from './db.js';
 import { openEpub, readCover, measureSpine } from './epub.js';
+import { pdfToEpub } from './pdf.js';
 
 export const SHELVES = [
   { id: 'ideas', name: 'Ideas & history', hue: 28 },
@@ -117,8 +118,9 @@ export async function importFiles(files, onStep) {
     try {
       const z = await JSZip.loadAsync(f); // eslint-disable-line no-undef
       for (const name of Object.keys(z.files)) {
-        if (z.files[name].dir || !/\.epub$/i.test(name)) continue;
-        list.push(new File([await z.files[name].async('blob')], name.split('/').pop(), { type: 'application/epub+zip' }));
+        if (z.files[name].dir || !/\.(epub|pdf)$/i.test(name)) continue;
+        const pdf = /\.pdf$/i.test(name);
+        list.push(new File([await z.files[name].async('blob')], name.split('/').pop(), { type: pdf ? 'application/pdf' : 'application/epub+zip' }));
       }
     } catch (e) { summary.failed.push({ name: f.name, why: 'Could not open the zip' }); }
   }
@@ -126,10 +128,18 @@ export async function importFiles(files, onStep) {
     const file = list[i];
     onStep && onStep(i + 1, list.length, file.name);
     try {
-      if (!/\.epub$/i.test(file.name) && file.type !== 'application/epub+zip') { summary.failed.push({ name: file.name, why: 'Not an EPUB yet (PDF support comes next)' }); continue; }
+      const isPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
+      if (!isPdf && !/\.epub$/i.test(file.name) && file.type !== 'application/epub+zip') { summary.failed.push({ name: file.name, why: 'Not an EPUB or PDF' }); continue; }
       const buf = await file.arrayBuffer();
       const hash = await sha256(buf);
       if (byHash.has(hash)) { summary.dupes.push(file.name); continue; }
+      if (isPdf) {
+        const book = await addPdf(file, buf, hash, byKey, (p, n, stage) => onStep && onStep(i + 1, list.length, file.name, stage === 'pictures' ? `pictures ${p} of ${n}` : `page ${p} of ${n}`));
+        if (!book) { summary.dupes.push(file.name); continue; }
+        byHash.add(hash); byKey.set(book.key, book);
+        summary.added.push(book);
+        continue;
+      }
       const ep = await openEpub(buf);
       const title = ep.meta.title || file.name.replace(/\.epub$/i, '').replace(/[_]+/g, ' ');
       const key = normalise(title) + '|' + normalise(surname(ep.meta.author));
@@ -154,6 +164,25 @@ export async function importFiles(files, onStep) {
     }
   }
   return summary;
+}
+
+// A PDF is turned into a reflowable book on the phone; the original is kept for the "Original PDF" button.
+async function addPdf(file, buf, hash, byKey, onPage) {
+  const r = await pdfToEpub(buf.slice(0), file.name, onPage);
+  const key = normalise(r.meta.title) + '|' + normalise(surname(r.meta.author));
+  if (byKey.has(key)) return null; // same book already here (e.g. as an EPUB)
+  const book = {
+    id: hash.slice(0, 16), hash, key, title: r.meta.title, author: r.meta.author, language: r.meta.language,
+    publisher: '', subjects: [], description: '', isbn: '', series: '', seriesIndex: null,
+    spine: r.spine, lens: r.lens, heads: r.heads, toc: r.toc, chars: r.lens.reduce((a, b) => a + b, 0),
+    size: buf.byteLength, fileName: file.name, addedAt: Date.now(), shelf: classify(r.meta), shelfSetByHand: false,
+    cover: null, coverUrl: null, colour: null, coverChecked: false, format: 'pdf', pdf: r.stats
+  };
+  if (r.cover && r.cover.size > 2000) { book.cover = r.cover; book.colour = await coverColour(r.cover); }
+  await db.put('files', { id: book.id + '.pdf', blob: new Blob([buf], { type: 'application/pdf' }) });
+  await db.put('files', { id: book.id, blob: r.epub });
+  await db.put('books', book);
+  return book;
 }
 
 // Fill missing covers and refine shelves when online. Safe to call any time.
