@@ -17,20 +17,30 @@
 </head>
 <body class="night">
 <main id="home" class="screen on" aria-label="Library">
-  <div class="greet" id="greet"></div>
-  <h1 id="hello"></h1>
-  <section id="hero" hidden>
-    <div class="hero"><div class="glow" id="glow"></div><div id="heroCover"></div></div>
-    <div class="meta"><div class="l1" id="heroLine"></div><div class="bar"><i id="heroBar"></i></div><button class="go" id="heroGo">Continue reading</button></div>
+  <header class="mast"><div class="mark">Shelf</div><div class="ed"><span id="edition"></span><br><span id="edDate"></span></div></header>
+  <section class="lead" id="lead">
+    <div class="qm" id="qm" aria-hidden="true">“</div>
+    <blockquote id="leadText"></blockquote>
+    <cite id="leadCite"></cite>
+  </section>
+  <section class="now" id="hero" hidden>
+    <div id="heroCover"></div>
+    <div class="now-t"><div class="pct" id="heroPct"></div><h2 id="heroTitle"></h2><p id="heroLine"></p><button class="cont" id="heroGo">Continue <span aria-hidden="true">→</span></button></div>
   </section>
   <section id="empty" hidden>
-    <p class="empty-p">Your shelves are empty. Tap <b>Add books</b>, choose <b>Drive</b> in the picker, open your books folder and select them all at once (EPUB or PDF). Duplicates are skipped for you.</p>
+    <p class="empty-p">Your shelves are empty. Tap <b>Add</b>, choose <b>Drive</b> in the picker, open your books folder and select them all at once (EPUB or PDF). Duplicates are skipped for you.</p>
     <button class="go" id="emptyAdd">Add books</button>
   </section>
+  <div class="stats" id="stats" hidden><div><b id="stStreak"></b><span id="stStreakL">Night streak</span></div><div><b id="stToday"></b><span>Tonight</span></div><div><b id="stYear"></b><span id="stYearL">This year</span></div></div>
   <button class="review-cta" id="reviewCta" hidden></button>
-  <blockquote class="quote" id="quote" hidden><p id="quoteText"></p><span id="quoteWhen"></span></blockquote>
+  <section class="sec" id="pick" hidden><h3>Editor’s pick <span>for you</span></h3><div class="pick" id="pickBody"></div></section>
   <div id="shelves"></div>
-  <nav class="foot"><button id="btnSearch">Search</button><button id="btnAdd">Add</button><button id="btnHl">Highlights</button><button id="btnSettings">Settings</button><span id="yearCount"></span></nav>
+  <nav class="foot" aria-label="Library tools">
+    <button id="btnSearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>Search</button>
+    <button id="btnHl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>Highlights</button>
+    <button id="btnAdd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+    <button id="btnSettings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Settings</button>
+  </nav>
   <input type="file" id="filePick" accept=".epub,.pdf,.zip,application/epub+zip,application/pdf,application/zip" multiple hidden>
 </main>
 

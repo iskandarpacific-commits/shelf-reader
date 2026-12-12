@@ -1,5 +1,5 @@
 // Offline shell. Bump VERSION on every release so phones pick up the new files.
-const VERSION = 'shelf-1.3.0';
+const VERSION = 'shelf-1.4.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/epub.js', 'js/pdf.js', 'js/library.js', 'js/reader.js', 'js/ui.js', 'js/quotecard.js', 'js/text.js', 'js/listen.js', 'js/ask.js', 'js/review.js', 'js/translate.js',

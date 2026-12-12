@@ -1,14 +1,14 @@
 // Home screen, book sheet, search, settings, import and backup.
 import { db } from './db.js';
 import { SHELVES, importFiles, enrichMissing, shortAuthor } from './library.js';
-import { $, el, openSheet, closeSheet, toast, hideToast, coverEl, glowColour, numWord, ago, chapterLabel, minutesLeftInChapter } from './ui.js';
+import { $, el, openSheet, closeSheet, toast, hideToast, coverEl, glowColour, numWord, ago, chapterLabel, minutesLeftInChapter, CHARS_PER_MIN } from './ui.js';
 import { initReader, openBook, isOpen } from './reader.js';
 import { showOriginal } from './pdf.js';
 import { reviewDue, startReview, highlightsSheet } from './review.js';
 import { claudeSettings } from './ask.js';
 import { voiceSheet } from './listen.js';
 
-export const VERSION = '1.3.0';
+export const VERSION = '1.4.0';
 let books = [];
 let progress = new Map();
 
@@ -30,73 +30,188 @@ export async function renderHome() {
   const name = await db.getMeta('name', 'Irsyad');
   const now = new Date();
   const pod = partOfDay(now.getHours());
-  $('greet').textContent = `${now.toLocaleDateString('en-GB', { weekday: 'long' })} ${pod === 'afternoon' ? 'afternoon' : pod}`;
+  $('edition').textContent = `${pod[0].toUpperCase() + pod.slice(1)} edition`;
+  $('edDate').textContent = now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   const cur = currentBook();
-  const hello = $('hello'); hello.replaceChildren(document.createTextNode(`Good ${pod === 'night' ? 'evening' : pod}, ${name}.`), el('br'));
   $('empty').hidden = books.length > 0;
   $('hero').hidden = !cur;
+  const home = $('home');
   if (cur) {
     const { b, p } = cur;
     const left = minutesLeftInChapter(b, p.idx, p.frac || 0);
-    hello.appendChild(document.createTextNode(`${numWord(left)} minute${left === 1 ? '' : 's'} of ${shortAuthor(b.author) || b.title}?`));
+    const col = glowColour(b);
+    home.style.setProperty('--bk', col);
     $('heroCover').replaceChildren(coverEl(b, true));
     $('heroCover').firstChild.onclick = () => openBook(b.id);
-    $('glow').style.background = glowColour(b);
-    $('home').style.setProperty('--home-glow', mix(glowColour(b)));
-    $('heroLine').textContent = `${chapterLabel(b, p.idx)} · ${left} min left in chapter`;
-    $('heroBar').style.width = (p.pct || 0) + '%';
+    $('heroCover').firstChild.setAttribute('aria-hidden', 'true');
+    const pct = Math.floor(p.pct || 0);
+    $('heroPct').replaceChildren(document.createTextNode(String(pct)), el('sup', null, '%'));
+    $('heroTitle').textContent = shortTitle(b.title);
+    $('heroLine').replaceChildren(document.createTextNode(`${chapterLabel(b, p.idx)} · ${left} min left in chapter`), el('br'), document.createTextNode(`Last read ${lastRead(p.updatedAt || p.openedAt)}`));
     $('heroGo').onclick = () => openBook(b.id);
-  } else {
-    hello.appendChild(document.createTextNode(books.length ? 'What shall we read?' : 'Let’s build your shelves.'));
-    $('home').style.removeProperty('--home-glow');
-  }
-  await renderQuote();
+    $('heroGo').setAttribute('aria-label', `Continue ${b.title}, ${pct}% read`);
+  } else home.style.removeProperty('--bk');
+  await renderLead(name, pod, cur);
+  renderStats(now);
   const due = await reviewDue();
   $('reviewCta').hidden = !due;
   if (due) { $('reviewCta').replaceChildren(el('b', null, 'Your five minutes'), el('span', null, `${due} highlights to revisit this week`)); $('reviewCta').onclick = () => startReview(openBook, renderHome); }
+  renderPick(cur && cur.b.id);
   renderShelves(cur && cur.b.id);
+}
+
+// "The Wise Man's Fear: Kingkiller Chronicle: Book 2" -> "The Wise Man's Fear" for headlines.
+function shortTitle(t) { const m = (t || '').split(/:\s| - /)[0].trim(); return m.length >= 3 ? m : t; }
+
+function lastRead(ts) {
+  if (!ts) return 'recently';
+  const d = new Date(ts), t = d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(' ', ' ');
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ts).setHours(0, 0, 0, 0)) / 86400000);
+  if (days === 0) return `today, ${t}`;
+  if (days === 1) return `last night, ${t}`;
+  if (days < 7) return `${d.toLocaleDateString('en-GB', { weekday: 'long' })}, ${t}`;
+  return ago(ts);
+}
+
+// The lead story: a highlight of yours (a different one each day), else a line about tonight.
+async function renderLead(name, pod, cur) {
+  const hs = (await db.all('highlights')).filter(h => !h.faded);
+  const lead = $('lead'), txt = $('leadText'), cite = $('leadCite');
+  if (hs.length) {
+    const older = hs.filter(h => Date.now() - h.createdAt > 86400000);
+    const pool = older.length ? older : hs;
+    const h = pool[Math.floor(Date.now() / 86400000) % pool.length];
+    const b = books.find(x => x.id === h.bookId);
+    const t = h.text.length > 240 ? h.text.slice(0, 237).replace(/\s+\S*$/, '') + '…' : h.text;
+    lead.className = 'lead q' + (t.length > 140 ? ' long' : '');
+    $('qm').hidden = false;
+    txt.textContent = t;
+    cite.replaceChildren(document.createTextNode(`From your highlights${b ? ' · ' : ''}`));
+    if (b) { cite.appendChild(el('b', null, shortTitle(b.title))); if (b.author) cite.appendChild(document.createTextNode(`, ${b.author}`)); }
+    lead.onclick = () => b && openBook(b.id, { idx: h.idx, frac: 0, hl: h.id });
+    lead.setAttribute('role', b ? 'button' : 'none');
+    return;
+  }
+  lead.className = 'lead';
+  $('qm').hidden = true;
+  lead.onclick = null; lead.removeAttribute('role');
+  const hello = `Good ${pod === 'night' ? 'evening' : pod}, ${name}.`;
+  if (cur) {
+    const left = minutesLeftInChapter(cur.b, cur.p.idx, cur.p.frac || 0);
+    txt.textContent = `${hello} ${numWord(left)} minute${left === 1 ? '' : 's'} of ${shortAuthor(cur.b.author) || cur.b.title}?`;
+  } else txt.textContent = `${hello} ${books.length ? 'What shall we read?' : 'Let’s build your shelves.'}`;
+  cite.textContent = books.length ? 'Highlight a line while you read and it leads this page tomorrow.' : '';
+}
+
+function dayKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function renderStats(now) {
+  const mins = {};
+  for (const p of progress.values()) for (const [k, v] of Object.entries(p.days || {})) mins[k] = (mins[k] || 0) + v;
+  const read = k => (mins[k] || 0) >= 1;
+  const d = new Date(now); if (!read(dayKey(d))) d.setDate(d.getDate() - 1); // tonight isn't over yet
+  let streak = 0; while (read(dayKey(d))) { streak++; d.setDate(d.getDate() - 1); }
+  const todayMin = Math.round(mins[dayKey(now)] || 0);
   const year = now.getFullYear();
   const done = Array.from(progress.values()).filter(p => p.finishedAt && new Date(p.finishedAt).getFullYear() === year).length;
-  $('yearCount').textContent = `${year} · ${done} book${done === 1 ? '' : 's'}`;
-}
-function mix(colour) { return `color-mix(in srgb, ${colour} 42%, #0f0d0c)`; }
-
-async function renderQuote() {
-  const hs = (await db.all('highlights')).filter(h => !h.faded);
-  const q = $('quote');
-  if (!hs.length) { q.hidden = true; return; }
-  const older = hs.filter(h => Date.now() - h.createdAt > 86400000);
-  const pool = older.length ? older : hs;
-  const day = Math.floor(Date.now() / 86400000);
-  const h = pool[day % pool.length]; // a different one each day
-  const b = books.find(x => x.id === h.bookId);
-  $('quoteText').textContent = `“${h.text.length > 280 ? h.text.slice(0, 277) + '…' : h.text}”`;
-  $('quoteWhen').textContent = `You highlighted this ${ago(h.createdAt)}${b ? ' · ' + b.title : ''}`;
-  q.hidden = false;
-  q.onclick = () => b && openBook(b.id, { idx: h.idx, frac: 0, hl: h.id });
+  $('stats').hidden = !books.length;
+  $('stStreak').textContent = streak;
+  $('stToday').textContent = `${todayMin}′`;
+  $('stToday').parentElement.setAttribute('aria-label', `${todayMin} minutes read today`);
+  $('stYear').textContent = done;
+  $('stYearL').textContent = `Read in ${year}`;
 }
 
+// What to read next, worked out on the phone: the next book in a series you're in,
+// else an unread book from the shelf you finish most from.
+function pickNext(skipId) {
+  const st = b => progress.get(b.id) || {};
+  const unread = books.filter(b => b.id !== skipId && !st(b).finishedAt && !(st(b).pct > 1));
+  if (!unread.length) return null;
+  const hours = b => b.chars ? Math.max(1, Math.round(b.chars / CHARS_PER_MIN / 60)) : null;
+  const finished = books.filter(b => st(b).finishedAt).sort((a, c) => st(c).finishedAt - st(a).finishedAt);
+  const touched = books.filter(b => st(b).pct > 1 || st(b).finishedAt);
+  for (const f of touched.sort((a, c) => (st(c).updatedAt || 0) - (st(a).updatedAt || 0))) {
+    if (!f.series) continue;
+    const nxt = unread.filter(b => b.series === f.series && (b.seriesIndex || 0) > (f.seriesIndex || 0)).sort((a, c) => (a.seriesIndex || 0) - (c.seriesIndex || 0))[0];
+    if (nxt) return { b: nxt, why: `Next in ${f.series}${nxt.seriesIndex ? `, book ${nxt.seriesIndex}` : ''}.`, h: hours(nxt) };
+  }
+  const last = finished[0];
+  if (last) {
+    const same = unread.filter(b => b.shelf === last.shelf);
+    const sameAuthor = same.find(b => b.author && b.author === last.author);
+    const b = sameAuthor || same.sort((a, c) => hashDay(a.id) - hashDay(c.id))[0];
+    if (b) return { b, why: sameAuthor ? `More ${shortAuthor(last.author)}, after you finished ${last.title}.` : `You finished ${last.title}. This sits on the same shelf.`, h: hours(b) };
+  }
+  const b = unread.sort((a, c) => hashDay(a.id) - hashDay(c.id))[0];
+  return { b, why: 'Waiting on your shelves, unopened.', h: hours(b) };
+}
+function hashDay(s) { const k = s + Math.floor(Date.now() / 86400000); let h = 0; for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) | 0; return h; }
+
+function renderPick(skipId) {
+  const pk = pickNext(skipId);
+  $('pick').hidden = !pk;
+  if (!pk) return;
+  const body = $('pickBody'); body.replaceChildren();
+  const c = coverEl(pk.b); c.setAttribute('aria-hidden', 'true');
+  const t = el('div');
+  t.append(el('h4', null, shortTitle(pk.b.title)));
+  const p = el('p', null, pk.why + (pk.h ? ` About ${pk.h} hour${pk.h === 1 ? '' : 's'}.` : ''));
+  t.appendChild(p);
+  if (pk.b.author) t.insertBefore(el('div', 'by', pk.b.author), p);
+  body.append(c, t);
+  body.onclick = () => bookSheet(pk.b);
+  body.setAttribute('role', 'button'); body.setAttribute('aria-label', `Editor’s pick: ${pk.b.title}`);
+}
+
+const touchedAt = b => (progress.get(b.id) || {}).updatedAt || 0;
+function sortShelf(list) {
+  return list.sort((a, c) => (touchedAt(c) || c.addedAt) - (touchedAt(a) || a.addedAt));
+}
+// The big tile leads with the book you touched last, else the first one with a real cover.
+function leadFirst(list) {
+  const i = list.findIndex(b => touchedAt(b)) >= 0 ? list.findIndex(b => touchedAt(b)) : list.findIndex(b => b.cover || b.coverUrl);
+  if (i > 0) list.unshift(list.splice(i, 1)[0]);
+  return list;
+}
+function tile(b) {
+  const c = coverEl(b);
+  const p = progress.get(b.id);
+  if (p && p.pct && !p.finishedAt) { const bar = el('i', 'pbar'); bar.style.width = p.pct + '%'; c.appendChild(bar); }
+  c.setAttribute('role', 'button'); c.setAttribute('aria-label', b.title); c.tabIndex = 0;
+  c.onclick = () => bookSheet(b);
+  c.onkeydown = e => { if (e.key === 'Enter') bookSheet(b); };
+  return c;
+}
 function renderShelves(skipId) {
   const wrap = $('shelves'); wrap.replaceChildren();
-  for (const s of SHELVES) {
-    const list = books.filter(b => b.shelf === s.id);
+  const recent = s => Math.max(0, ...books.filter(b => b.shelf === s.id).map(touchedAt));
+  for (const s of [...SHELVES].sort((a, c) => recent(c) - recent(a))) {
+    const list = sortShelf(books.filter(b => b.shelf === s.id));
     if (!list.length) continue;
-    list.sort((a, c) => ((progress.get(c.id) || {}).updatedAt || c.addedAt) - ((progress.get(a.id) || {}).updatedAt || a.addedAt));
-    const head = el('div', 'shelfh');
-    head.appendChild(el('b', null, s.name));
+    const sec = el('section', 'sec');
+    const head = el('h3', null, s.name);
     const series = new Set(list.map(b => b.series).filter(Boolean));
-    head.appendChild(el('span', null, s.id === 'ln' && series.size ? `${series.size} series` : `${list.length} book${list.length === 1 ? '' : 's'}`));
-    const row = el('div', 'row');
-    list.forEach(b => {
-      const c = coverEl(b);
-      const p = progress.get(b.id);
-      if (p && p.pct && !p.finishedAt) { const bar = el('i', 'pbar'); bar.style.width = p.pct + '%'; c.appendChild(bar); }
-      c.setAttribute('role', 'button'); c.setAttribute('aria-label', b.title);
-      c.onclick = () => bookSheet(b);
-      row.appendChild(c);
-    });
-    wrap.append(head, row, el('div', 'ledge'));
+    head.appendChild(el('span', null, s.id === 'ln' && series.size ? `${series.size} series` : String(list.length)));
+    const shown = leadFirst(list.filter(b => b.id !== skipId));
+    const grid = el('div', 'bento' + (shown.length < 3 ? ' few' : ''));
+    shown.slice(0, 5).forEach(b => grid.appendChild(tile(b)));
+    sec.append(head, grid);
+    if (list.length > Math.min(5, shown.length)) {
+      const more = el('button', 'more', `All ${list.length} in ${s.name} →`);
+      more.onclick = () => shelfSheet(s, list);
+      sec.appendChild(more);
+    }
+    if (shown.length) wrap.appendChild(sec);
   }
+}
+function shelfSheet(s, list) {
+  openSheet(body => {
+    body.appendChild(el('h2', null, s.name));
+    body.appendChild(el('p', 'sub', `${list.length} book${list.length === 1 ? '' : 's'}`));
+    const g = el('div', 'shelf-grid');
+    list.forEach(b => { const t = tile(b); const o = t.onclick; t.onclick = () => { closeSheet(); o(); }; g.appendChild(t); });
+    body.appendChild(g);
+  });
 }
 
 function bookSheet(b) {
