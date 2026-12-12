@@ -151,7 +151,7 @@ export async function pdfToEpub(data, fileName, onStep) {
       for (const { o } of use) {
         let dest = o.dest;
         if (typeof dest === 'string') dest = await doc.getDestination(dest);
-        if (!Array.isArray(dest) || !dest[0]) continue;
+        if (!Array.isArray(dest) || dest[0] == null) continue;
         const pi = typeof dest[0] === 'number' ? dest[0] : await doc.getPageIndex(dest[0]);
         if (!starts.has(pi + 1)) starts.set(pi + 1, (o.title || '').replace(/\s+/g, ' ').trim());
       }
@@ -342,7 +342,9 @@ export async function showOriginal(blob, title, onClose) {
   wrap.append(bar, pagesEl);
   document.body.appendChild(wrap);
   document.body.classList.add('pdf-open');
-  const doc = await openPdf(await blob.arrayBuffer());
+  let doc = null; let io = null;
+  back.onclick = () => { if (io) io.disconnect(); if (doc) doc.close(); wrap.remove(); document.body.classList.remove('pdf-open'); onClose && onClose(); };
+  try { doc = await openPdf(await blob.arrayBuffer()); } catch (e) { count.textContent = 'Could not open this PDF'; return; }
   count.textContent = `${doc.numPages} pages`;
   const width = Math.min(window.innerWidth, 900);
   const slots = [];
@@ -352,7 +354,7 @@ export async function showOriginal(blob, title, onClose) {
     pagesEl.appendChild(s); slots.push(s);
   }
   const rendering = new Set();
-  const io = new IntersectionObserver(entries => entries.forEach(async e => {
+  io = new IntersectionObserver(entries => entries.forEach(async e => {
     const s = e.target; const p = +s.dataset.p;
     if (!e.isIntersecting || s.dataset.done || rendering.has(p)) return;
     rendering.add(p);
@@ -369,5 +371,4 @@ export async function showOriginal(blob, title, onClose) {
     rendering.delete(p);
   }), { rootMargin: '600px 0px' });
   slots.forEach(s => io.observe(s));
-  back.onclick = () => { io.disconnect(); doc.close(); wrap.remove(); document.body.classList.remove('pdf-open'); onClose && onClose(); };
 }
