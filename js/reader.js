@@ -3,6 +3,10 @@ import { db } from './db.js';
 import { openEpub, renderChapter } from './epub.js';
 import { $, el, openSheet, closeSheet, toast, chapterLabel, overallPct, minutesLeftInChapter, today, glowColour } from './ui.js';
 import { shareQuote } from './quotecard.js';
+import { initListen, startListening, stopListening, chapterChanged, isListening } from './listen.js';
+import { askSheet, previouslyOn } from './ask.js';
+
+const AWAY = 18 * 3600000; // "Previously on" shows when you come back after this long
 
 let book = null;      // book record
 let ep = null;        // parsed epub (zip etc.)
@@ -23,6 +27,9 @@ export async function initReader(exitCb) {
   $('rToc').onclick = showToc;
   $('rAa').onclick = showAa;
   $('nextChap').onclick = () => go(idx + 1, 0);
+  $('rListen').onclick = () => (isListening() ? stopListening() : startListening());
+  $('rAsk').onclick = () => book && askSheet(ctx());
+  await initListen({ content: () => content, title: () => (book ? book.title : 'Shelf'), next: async () => { if (!book || idx >= book.spine.length - 1) return false; await go(idx + 1, 0); return true; } });
   window.addEventListener('scroll', onScroll, { passive: true });
   document.addEventListener('selectionchange', onSel);
   $('selbar').addEventListener('mousedown', e => e.preventDefault());
@@ -47,13 +54,17 @@ export async function openBook(id, at) {
   const f = await db.get('files', id);
   ep = await openEpub(f.blob);
   const p = (await db.get('progress', id)) || { bookId: id, idx: firstTextIdx(), frac: 0, minutes: 0, days: {} };
+  const before = { ...p };
   p.openedAt = Date.now();
   await db.put('progress', p);
   $('rTitle').textContent = book.title;
   $('home').classList.remove('on'); $('read').classList.add('on');
   document.querySelector('meta[name=theme-color]').content = getComputedStyle($('read')).getPropertyValue('--bg').trim() || '#1c1814';
   const target = at || p;
-  await go(target.idx, target.frac);
+  await go(target.idx, target.frac, null, null, at && at.hl);
+  if (!at && before.updatedAt && Date.now() - before.updatedAt > AWAY && (before.pct || 0) > 0.3 && (await db.getMeta('recapOn', true))) {
+    setTimeout(() => { if (book && book.id === id) previouslyOn(ctx(), before, true); }, 350);
+  }
   clearInterval(tickTimer);
   tickTimer = setInterval(tick, 30000);
   lastActivity = Date.now();
@@ -67,7 +78,11 @@ function firstTextIdx() {
   return t ? t.idx : Math.max(0, i);
 }
 
+export function ctx() { return { book, ep, idx, content, goTo: (i, para) => { closeSheet(); go(i, 0, null, para); } }; }
+export function recapNow() { if (book) db.get('progress', book.id).then(p => previouslyOn(ctx(), p, false)); }
+
 async function close() {
+  stopListening();
   await saveNow();
   clearInterval(tickTimer);
   urls.forEach(u => URL.revokeObjectURL(u)); urls = [];
@@ -80,7 +95,7 @@ async function close() {
   onExit && onExit();
 }
 
-async function go(i, frac, anchor) {
+async function go(i, frac, anchor, para, hlId) {
   if (!book) return;
   if (i < 0 || i >= book.spine.length) return;
   idx = i;
@@ -111,6 +126,15 @@ async function go(i, frac, anchor) {
   $('chapEnd').hidden = idx >= book.spine.length - 1;
   $('nextChap').textContent = idx >= book.spine.length - 1 ? 'The end' : 'Next chapter';
   requestAnimationFrame(() => {
+    if (hlId) {
+      const m = content.querySelector(`mark[data-h="${CSS.escape(hlId)}"]`);
+      if (m) { m.scrollIntoView({ block: 'center' }); m.classList.add('flash'); updateFooter(); return; }
+    }
+    if (para != null) {
+      const leaves = Array.from(content.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,td,dt,dd,div')).filter(b => !b.querySelector('p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,td,dt,dd,div') && b.textContent.trim());
+      const t = leaves[Math.min(para, leaves.length - 1)];
+      if (t) { t.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70); t.classList.add('flash'); updateFooter(); return; }
+    }
     if (anchor) {
       const t = document.getElementById('b-' + anchor);
       if (t) { t.scrollIntoView(); updateFooter(); return; }
@@ -120,6 +144,7 @@ async function go(i, frac, anchor) {
     updateFooter();
   });
   scheduleSave();
+  setTimeout(chapterChanged, 60);
 }
 function norm(s) { return (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); }
 
@@ -137,7 +162,7 @@ function updateFooter() {
   const frac = currentFrac();
   const pct = overallPct(book, idx, frac);
   const left = minutesLeftInChapter(book, idx, frac);
-  $('rLeft').textContent = `${left} min left in chapter`;
+  $('rLeft').textContent = `${left} min left`;
   $('rPct').textContent = `${Math.floor(pct)}%`;
   $('rProg').style.width = pct + '%';
 }
@@ -203,6 +228,13 @@ function showAa() {
       lh.appendChild(p);
     });
     b.appendChild(lh);
+    b.appendChild(el('h3', null, 'Coming back to a book'));
+    const rc = el('div', 'pills');
+    const tog = el('button', 'pill', '…');
+    db.getMeta('recapOn', true).then(v => { tog.textContent = v ? '“Previously on” after a day away: on' : '“Previously on” after a day away: off'; tog.classList.toggle('on', v); });
+    tog.onclick = async () => { const v = !(await db.getMeta('recapOn', true)); await db.setMeta('recapOn', v); tog.textContent = v ? '“Previously on” after a day away: on' : '“Previously on” after a day away: off'; tog.classList.toggle('on', v); };
+    const now = el('button', 'pill', 'Recap now'); now.onclick = () => { closeSheet(); recapNow(); };
+    rc.append(tog, now); b.appendChild(rc);
   });
 }
 function savePrefs(keepPlace) {
@@ -234,6 +266,8 @@ async function onSelAction(e) {
     await db.put('highlights', h);
     markRange(sel.r, h.id);
     toast('Highlighted');
+  } else if (act === 'ask') {
+    askSheet(ctx(), `About “${sel.text.length > 160 ? sel.text.slice(0, 157) + '…' : sel.text}”: what does this mean, and who or what is it about?`);
   } else if (act === 'def') {
     define(sel.text);
   } else if (act === 'share') {
@@ -312,6 +346,10 @@ async function onPageClick(e) {
     const i = book.spine.indexOf(path);
     if (i >= 0) go(i, 0, frag); else if (frag) { const t = document.getElementById('b-' + frag); if (t) t.scrollIntoView(); }
     return;
+  }
+  if (isListening() && window.getSelection().isCollapsed && !e.target.closest('mark[data-h]')) {
+    const leaf = e.target.closest('p,h1,h2,h3,h4,h5,h6,li,blockquote,dt,dd,div');
+    if (leaf && content.contains(leaf)) { startListening(leaf); return; }
   }
   const m = e.target.closest('mark[data-h]');
   if (m && window.getSelection().isCollapsed) {

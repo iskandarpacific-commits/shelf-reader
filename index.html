@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://books.google.com https://*.googleusercontent.com; font-src 'self'; connect-src 'self' https://www.googleapis.com https://books.google.com https://api.dictionaryapi.dev; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://books.google.com https://*.googleusercontent.com; font-src 'self'; connect-src 'self' https://www.googleapis.com https://books.google.com https://api.dictionaryapi.dev https://api.anthropic.com https://*.tts.speech.microsoft.com; media-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0f0d0c">
 <meta name="robots" content="noindex,nofollow">
@@ -27,9 +27,10 @@
     <p class="empty-p">Your shelves are empty. Tap <b>Add books</b>, choose <b>Drive</b> in the picker, open your books folder and select them all at once (EPUB or PDF). Duplicates are skipped for you.</p>
     <button class="go" id="emptyAdd">Add books</button>
   </section>
+  <button class="review-cta" id="reviewCta" hidden></button>
   <blockquote class="quote" id="quote" hidden><p id="quoteText"></p><span id="quoteWhen"></span></blockquote>
   <div id="shelves"></div>
-  <nav class="foot"><button id="btnSearch">Search</button><button id="btnAdd">Add</button><button id="btnSettings">Settings</button><span id="yearCount"></span></nav>
+  <nav class="foot"><button id="btnSearch">Search</button><button id="btnAdd">Add</button><button id="btnHl">Highlights</button><button id="btnSettings">Settings</button><span id="yearCount"></span></nav>
   <input type="file" id="filePick" accept=".epub,.pdf,.zip,application/epub+zip,application/pdf,application/zip" multiple hidden>
 </main>
 
@@ -37,9 +38,9 @@
   <header class="rtop"><button id="rBack" aria-label="Back to library">‹ Library</button><span id="rTitle"></span><button id="rToc">Contents</button></header>
   <article class="page" id="page"></article>
   <div class="chap-end" id="chapEnd"><button class="go" id="nextChap">Next chapter</button></div>
-  <footer class="rbot"><button id="rAa" aria-label="Reading settings">Aa</button><span id="rLeft"></span><span id="rPct"></span></footer>
+  <footer class="rbot"><div class="rb-l"><button id="rAa" aria-label="Reading settings">Aa</button><button id="rListen" aria-label="Read aloud">Listen</button><button id="rAsk" aria-label="Ask the book">Ask</button></div><div class="rb-r"><span id="rLeft"></span> · <span id="rPct"></span></div></footer>
   <div class="prog"><i id="rProg"></i></div>
-  <div class="selbar" id="selbar" hidden><button data-act="hl">Highlight</button><button data-act="def">Define</button><button data-act="share">Share</button><button data-act="copy">Copy</button></div>
+  <div class="selbar" id="selbar" hidden><button data-act="hl">Highlight</button><button data-act="ask">Ask</button><button data-act="def">Define</button><button data-act="share">Share</button><button data-act="copy">Copy</button></div>
 </main>
 
 <div class="scrim" id="scrim" hidden></div>
