@@ -110,7 +110,18 @@ export async function importFiles(files, onStep) {
   const byHash = new Set(existing.map(b => b.hash));
   const byKey = new Map(existing.map(b => [b.key, b]));
   const summary = { added: [], dupes: [], failed: [] };
-  const list = Array.from(files);
+  // A .zip of EPUBs (e.g. a Google Drive multi-file download) is unpacked first.
+  const list = [];
+  for (const f of Array.from(files)) {
+    if (!/\.zip$/i.test(f.name)) { list.push(f); continue; }
+    try {
+      const z = await JSZip.loadAsync(f); // eslint-disable-line no-undef
+      for (const name of Object.keys(z.files)) {
+        if (z.files[name].dir || !/\.epub$/i.test(name)) continue;
+        list.push(new File([await z.files[name].async('blob')], name.split('/').pop(), { type: 'application/epub+zip' }));
+      }
+    } catch (e) { summary.failed.push({ name: f.name, why: 'Could not open the zip' }); }
+  }
   for (let i = 0; i < list.length; i++) {
     const file = list[i];
     onStep && onStep(i + 1, list.length, file.name);

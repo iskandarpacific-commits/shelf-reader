@@ -4,7 +4,7 @@ import { SHELVES, importFiles, enrichMissing, shortAuthor } from './library.js';
 import { $, el, openSheet, closeSheet, toast, hideToast, coverEl, glowColour, numWord, ago, chapterLabel, minutesLeftInChapter } from './ui.js';
 import { initReader, openBook, isOpen } from './reader.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.0.1';
 let books = [];
 let progress = new Map();
 
@@ -204,13 +204,20 @@ function pickBackup() {
       const idFor = x => (mine.find(b => b.id === x.id) || mine.find(b => b.key === x.key) || {}).id;
       let n = 0;
       for (const sb of d.books || []) { const id = idFor(sb); const b = mine.find(m => m.id === id); if (b && sb.shelfSetByHand) { b.shelf = sb.shelf; b.shelfSetByHand = true; await db.put('books', b); } }
+      let hn = 0;
       for (const p of d.progress || []) {
-        if (typeof p.bookId !== 'string') continue;
-        const cur = await db.get('progress', p.bookId);
-        if (!cur || (p.updatedAt || 0) > (cur.updatedAt || 0)) { await db.put('progress', sanitizeProgress(p)); n++; }
+        const id = idFor({ id: p.bookId, key: ((d.books || []).find(x => x.id === p.bookId) || {}).key });
+        if (!id) continue;
+        const cur = await db.get('progress', id);
+        if (!cur || (p.updatedAt || 0) > (cur.updatedAt || 0)) { await db.put('progress', sanitizeProgress({ ...p, bookId: id })); n++; }
       }
-      for (const h of d.highlights || []) if (typeof h.id === 'string' && typeof h.text === 'string') { await db.put('highlights', { id: h.id, bookId: String(h.bookId), idx: +h.idx || 0, start: +h.start || 0, text: h.text.slice(0, 2000), createdAt: +h.createdAt || Date.now() }); }
-      closeSheet(); renderHome(); toast(`Restored ${n} reading places and ${(d.highlights || []).length} highlights`);
+      for (const h of d.highlights || []) {
+        if (typeof h.id !== 'string' || typeof h.text !== 'string') continue;
+        const id = idFor({ id: h.bookId, key: ((d.books || []).find(x => x.id === h.bookId) || {}).key });
+        if (!id) continue;
+        await db.put('highlights', { id: h.id, bookId: id, idx: +h.idx || 0, start: +h.start || 0, text: h.text.slice(0, 2000), createdAt: +h.createdAt || Date.now() }); hn++;
+      }
+      closeSheet(); renderHome(); toast(`Restored ${n} reading places and ${hn} highlights${mine.length ? '' : '. Add the books first, then restore again.'}`);
     } catch (e) { toast('That file could not be restored'); }
   };
   i.click();

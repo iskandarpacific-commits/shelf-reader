@@ -1,5 +1,5 @@
 // Offline shell. Bump VERSION on every release so phones pick up the new files.
-const VERSION = 'shelf-1.0.0';
+const VERSION = 'shelf-1.0.1';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/epub.js', 'js/library.js', 'js/reader.js', 'js/ui.js', 'js/quotecard.js',
@@ -21,7 +21,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin === location.origin) {
     if (req.mode === 'navigate') {
-      e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(VERSION).then(c => c.put('index.html', copy)); return r; }).catch(() => caches.match('index.html')));
+      e.respondWith(fetch(req).then(r => { if (r.ok && r.type === 'basic') { const copy = r.clone(); caches.open(VERSION).then(c => c.put('index.html', copy)); } return r; }).catch(() => caches.match('index.html')));
       return;
     }
     e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req)));
@@ -29,6 +29,6 @@ self.addEventListener('fetch', e => {
   }
   // Book covers looked up online: keep a copy so they show offline.
   if (url.hostname === 'books.google.com' || url.hostname.endsWith('.googleusercontent.com')) {
-    e.respondWith(caches.open(COVERS).then(c => c.match(req).then(hit => hit || fetch(req).then(r => { c.put(req, r.clone()); return r; }))));
+    e.respondWith(caches.open(COVERS).then(c => c.match(req).then(hit => hit || fetch(req).then(r => { if (r.ok || r.type === 'opaque') c.put(req, r.clone()); return r; }))));
   }
 });
