@@ -163,3 +163,16 @@ body.listening .selbar{bottom:calc(112px + env(safe-area-inset-bottom))}
 .review>.go{align-self:center;margin-top:18px;padding:11px 46px}
 .selbar button{padding:9px 10px}
 body.listening .toast{bottom:calc(126px + env(safe-area-inset-bottom))}
+/* translate (1.3.0) */
+.tr-toggle{display:block;margin:0 auto 14px;font-family:var(--sans);font-size:12px;color:var(--acc);border:1px solid currentColor;border-radius:14px;padding:5px 12px;opacity:.85}
+.sheet input:not([type=file]){width:100%;background:#151210;border:1px solid #3a3028;border-radius:10px;color:#f1e3c4;padding:10px 12px;font:inherit;font-size:16px;margin-top:6px}
+.tr-entry{padding:8px 0;border-bottom:1px solid #2c251f;font-size:14px;line-height:1.45;color:#d9ccb6}
+.tr-entry b{display:block;color:#f1e3c4;font-weight:600}
+.tr-entry span{color:var(--muted)}
+.tr-src{font-family:var(--serif);font-size:16px;line-height:1.55;color:#cfc2ab;margin-top:8px}
+.tr-hits{margin-top:10px}
+.tr-part{margin-top:6px}.tr-part textarea{margin-top:8px}
+.tr-notes{font-family:ui-monospace,Menlo,monospace!important;font-size:13px!important;line-height:1.5}
+.tr-flags p{font-family:var(--sans);font-size:13px}
+.selbar button{padding:9px 9px}
+@media (max-width:400px){.selbar{font-size:12px}.selbar button{padding:9px 7px}.rbot .rb-l{gap:11px}}

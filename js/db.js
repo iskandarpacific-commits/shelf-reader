@@ -56,6 +56,7 @@ export const db = {
       t.objectStore('books').delete(id);
       t.objectStore('files').delete(id);
       t.objectStore('files').delete(id + '.pdf');
+      t.objectStore('files').delete(IDBKeyRange.bound(`tr:${id}:`, `tr:${id}:\uffff`)); // translated chapters
       t.objectStore('progress').delete(id);
       hs.forEach(h => t.objectStore('highlights').delete(h.id));
       t.oncomplete = resolve; t.onerror = () => reject(t.error);

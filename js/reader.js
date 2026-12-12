@@ -5,6 +5,7 @@ import { $, el, openSheet, closeSheet, toast, chapterLabel, overallPct, minutesL
 import { shareQuote } from './quotecard.js';
 import { initListen, startListening, stopListening, chapterChanged, isListening } from './listen.js';
 import { askSheet, previouslyOn } from './ask.js';
+import { translateSheet, translateSelection, bookTr, chapterTr } from './translate.js';
 
 const AWAY = 18 * 3600000; // "Previously on" shows when you come back after this long
 
@@ -29,6 +30,7 @@ export async function initReader(exitCb) {
   $('nextChap').onclick = () => go(idx + 1, 0);
   $('rListen').onclick = () => (isListening() ? stopListening() : startListening());
   $('rAsk').onclick = () => book && askSheet(ctx());
+  $('rTr').onclick = () => book && translateSheet(ctx());
   await initListen({ content: () => content, title: () => (book ? book.title : 'Shelf'), next: async () => { if (!book || idx >= book.spine.length - 1) return false; await go(idx + 1, 0); return true; } });
   window.addEventListener('scroll', onScroll, { passive: true });
   document.addEventListener('selectionchange', onSel);
@@ -78,7 +80,7 @@ function firstTextIdx() {
   return t ? t.idx : Math.max(0, i);
 }
 
-export function ctx() { return { book, ep, idx, content, goTo: (i, para) => { closeSheet(); go(i, 0, null, para); } }; }
+export function ctx() { return { book, ep, idx, content, goTo: (i, para) => { closeSheet(); go(i, 0, null, para); }, reload: () => go(idx, currentFrac()) }; }
 export function recapNow() { if (book) db.get('progress', book.id).then(p => previouslyOn(ctx(), p, false)); }
 
 async function close() {
@@ -117,12 +119,22 @@ async function go(i, frac, anchor, para, hlId) {
   if (isStart && kicker) page.appendChild(el('div', 'chap', kicker));
   content = el('div'); content.id = 'content';
   content.appendChild(frag);
+  const tr = await chapterTr(book, idx);
+  let trView = false;
+  if (tr) {
+    const t = await bookTr(book);
+    trView = t.view === 'en';
+    if (trView) content.replaceChildren(...tr.paras.map(trPara));
+    const tg = el('button', 'tr-toggle', trView ? 'English · show original' : 'Original · show English');
+    tg.onclick = async () => { const t2 = await bookTr(book); t2.view = trView ? 'orig' : 'en'; await db.setMeta('tr:book:' + book.id, t2); go(idx, currentFrac()); };
+    page.appendChild(tg);
+  }
   page.appendChild(content);
   if (isStart) {
     const p = Array.from(content.querySelectorAll('p')).find(x => x.textContent.trim().length > 80);
     if (p) p.classList.add('drop');
   }
-  await applyHighlights();
+  if (!trView) await applyHighlights();
   $('chapEnd').hidden = idx >= book.spine.length - 1;
   $('nextChap').textContent = idx >= book.spine.length - 1 ? 'The end' : 'Next chapter';
   requestAnimationFrame(() => {
@@ -145,6 +157,12 @@ async function go(i, frac, anchor, para, hlId) {
   });
   scheduleSave();
   setTimeout(chapterChanged, 60);
+}
+// A translated paragraph: *asterisks* mark inner/telepathic speech, shown in italics.
+function trPara(text) {
+  const p = el('p');
+  text.split(/\*([^*\n]+)\*/).forEach((part, i) => { if (!part) return; p.appendChild(i % 2 ? el('em', null, part) : document.createTextNode(part)); });
+  return p;
 }
 function norm(s) { return (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); }
 
@@ -268,6 +286,8 @@ async function onSelAction(e) {
     toast('Highlighted');
   } else if (act === 'ask') {
     askSheet(ctx(), `About “${sel.text.length > 160 ? sel.text.slice(0, 157) + '…' : sel.text}”: what does this mean, and who or what is it about?`);
+  } else if (act === 'tr') {
+    translateSelection(ctx(), sel.text);
   } else if (act === 'def') {
     define(sel.text);
   } else if (act === 'share') {

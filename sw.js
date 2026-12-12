@@ -1,8 +1,8 @@
 // Offline shell. Bump VERSION on every release so phones pick up the new files.
-const VERSION = 'shelf-1.2.0';
+const VERSION = 'shelf-1.3.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/db.js', 'js/epub.js', 'js/pdf.js', 'js/library.js', 'js/reader.js', 'js/ui.js', 'js/quotecard.js', 'js/text.js', 'js/listen.js', 'js/ask.js', 'js/review.js',
+  'js/app.js', 'js/db.js', 'js/epub.js', 'js/pdf.js', 'js/library.js', 'js/reader.js', 'js/ui.js', 'js/quotecard.js', 'js/text.js', 'js/listen.js', 'js/ask.js', 'js/review.js', 'js/translate.js',
   'vendor/jszip.min.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs',
   'fonts/literata-latin-400-normal.woff2', 'fonts/literata-latin-400-italic.woff2', 'fonts/literata-latin-600-normal.woff2', 'fonts/literata-latin-600-italic.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'
