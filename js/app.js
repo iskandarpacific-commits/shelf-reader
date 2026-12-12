@@ -4,8 +4,11 @@ import { SHELVES, importFiles, enrichMissing, shortAuthor } from './library.js';
 import { $, el, openSheet, closeSheet, toast, hideToast, coverEl, glowColour, numWord, ago, chapterLabel, minutesLeftInChapter } from './ui.js';
 import { initReader, openBook, isOpen } from './reader.js';
 import { showOriginal } from './pdf.js';
+import { reviewDue, startReview, highlightsSheet } from './review.js';
+import { claudeSettings } from './ask.js';
+import { voiceSheet } from './listen.js';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 let books = [];
 let progress = new Map();
 
@@ -48,6 +51,9 @@ export async function renderHome() {
     $('home').style.removeProperty('--home-glow');
   }
   await renderQuote();
+  const due = await reviewDue();
+  $('reviewCta').hidden = !due;
+  if (due) { $('reviewCta').replaceChildren(el('b', null, 'Your five minutes'), el('span', null, `${due} highlights to revisit this week`)); $('reviewCta').onclick = () => startReview(openBook, renderHome); }
   renderShelves(cur && cur.b.id);
   const year = now.getFullYear();
   const done = Array.from(progress.values()).filter(p => p.finishedAt && new Date(p.finishedAt).getFullYear() === year).length;
@@ -56,7 +62,7 @@ export async function renderHome() {
 function mix(colour) { return `color-mix(in srgb, ${colour} 42%, #0f0d0c)`; }
 
 async function renderQuote() {
-  const hs = await db.all('highlights');
+  const hs = (await db.all('highlights')).filter(h => !h.faded);
   const q = $('quote');
   if (!hs.length) { q.hidden = true; return; }
   const older = hs.filter(h => Date.now() - h.createdAt > 86400000);
@@ -67,7 +73,7 @@ async function renderQuote() {
   $('quoteText').textContent = `“${h.text.length > 280 ? h.text.slice(0, 277) + '…' : h.text}”`;
   $('quoteWhen').textContent = `You highlighted this ${ago(h.createdAt)}${b ? ' · ' + b.title : ''}`;
   q.hidden = false;
-  q.onclick = () => b && openBook(b.id, { idx: h.idx, frac: 0 });
+  q.onclick = () => b && openBook(b.id, { idx: h.idx, frac: 0, hl: h.id });
 }
 
 function renderShelves(skipId) {
@@ -128,6 +134,11 @@ function bookSheet(b) {
       acts.appendChild(fin);
     }
     body.appendChild(acts);
+    db.byIndex('highlights', 'bookId', b.id).then(hs => {
+      if (!hs.length) return;
+      const hb = el('button', 'pill small-pill', `Your highlights (${hs.length})`); hb.onclick = () => highlightsSheet(openBook, b.id);
+      const row = el('div', 'orig'); row.appendChild(hb); acts.after(row);
+    });
     if (b.description) { body.appendChild(el('h3', null, 'About')); body.appendChild(el('p', 'sub', b.description)); }
     body.appendChild(el('h3', null, 'Shelf'));
     const pills = el('div', 'pills');
@@ -174,7 +185,7 @@ async function settingsSheet() {
   const name = await db.getMeta('name', 'Irsyad');
   let est = null; try { est = navigator.storage && await navigator.storage.estimate(); } catch (e) { /* ignore */ }
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : false;
-  openSheet(body => {
+  openSheet(async body => {
     body.appendChild(el('h2', null, 'Settings'));
     body.appendChild(el('h3', null, 'Your name'));
     const inp = el('input'); inp.type = 'text'; inp.value = name; inp.onchange = async () => { await db.setMeta('name', inp.value.trim() || 'Irsyad'); renderHome(); };
@@ -185,6 +196,19 @@ async function settingsSheet() {
     const exp = el('button', 'go', 'Save backup'); exp.onclick = exportBackup;
     const imp = el('button', 'pill', 'Restore from backup'); imp.onclick = () => pickBackup();
     acts.append(exp, imp); body.appendChild(acts);
+    body.appendChild(el('h3', null, 'Read aloud'));
+    const vrow = el('div', 'actions'); const vb = el('button', 'pill', 'Choose voice'); vb.onclick = () => voiceSheet(); vrow.appendChild(vb); vrow.style.marginTop = '0'; body.appendChild(vrow);
+    body.appendChild(el('p', 'small', 'For Microsoft’s Ryan voice on your phone (and reading on with the screen off), add an Azure Speech key: free tier, about half a million characters a month. Kept on this phone only.')).style.marginTop = '8px';
+    const az = el('div', 'azure');
+    const ak = el('input'); ak.type = 'password'; ak.autocomplete = 'off'; ak.placeholder = 'Azure Speech key'; ak.setAttribute('aria-label', 'Azure Speech key');
+    const ar = el('input'); ar.type = 'text'; ar.placeholder = 'Region, e.g. southeastasia'; ar.setAttribute('aria-label', 'Azure region');
+    db.getMeta('azure', null).then(a => { if (a && a.key) { ak.placeholder = 'Key saved on this phone'; ar.value = a.region; } });
+    const arow = el('div', 'actions');
+    const asv = el('button', 'pill', 'Save Azure key');
+    asv.onclick = async () => { const cur = await db.getMeta('azure', null); const key = ak.value.trim() || (cur && cur.key); const region = ar.value.trim().toLowerCase(); if (!key || !/^[a-z0-9]+$/.test(region)) { toast('Add the key and a region like southeastasia'); return; } await db.setMeta('azure', { key, region, voice: 'en-GB-RyanNeural' }); await db.setMeta('voice', { engine: 'azure', name: '' }); ak.value = ''; ak.placeholder = 'Key saved on this phone'; toast('Ryan is now your reading voice'); };
+    const arm = el('button', 'pill warn', 'Remove'); arm.onclick = async () => { await db.setMeta('azure', null); await db.setMeta('voice', { engine: 'system', name: '' }); ak.placeholder = 'Azure Speech key'; ar.value = ''; toast('Azure key removed'); };
+    arow.append(asv, arm); az.append(ak, ar, arow); body.appendChild(az);
+    await claudeSettings(body);
     body.appendChild(el('h3', null, 'Covers'));
     const cov = el('button', 'pill', 'Look for missing covers now');
     cov.onclick = async () => { const all = await db.all('books'); for (const b of all) if (!b.cover && !b.coverUrl) { b.coverChecked = false; await db.put('books', b); } closeSheet(); toast('Looking for covers…'); await enrichMissing(); renderHome(); toast('Covers updated'); };
@@ -192,7 +216,7 @@ async function settingsSheet() {
     body.appendChild(el('h3', null, 'Storage'));
     const used = est ? `${(est.usage / 1048576).toFixed(0)} MB used of ${(est.quota / 1073741824).toFixed(1)} GB available` : 'Unknown';
     body.appendChild(el('p', 'sub', `${books.length} books · ${used} · ${persisted ? 'kept safe from automatic clean-up' : 'not yet protected from clean-up (install the app to fix)'}`));
-    body.appendChild(el('p', 'small', `Shelf ${VERSION}. Books stay on this phone; only a title and author go to Google Books when a cover is missing, and a single word to the dictionary when you tap Define.`)).style.marginTop = '18px';
+    body.appendChild(el('p', 'small', `Shelf ${VERSION}. Books stay on this phone; only a title and author go to Google Books when a cover is missing, a single word to the dictionary when you tap Define, and (only when you ask) the pages you have already read to Claude, or a paragraph at a time to Azure when Ryan reads aloud.`)).style.marginTop = '18px';
   });
 }
 
@@ -227,7 +251,7 @@ function pickBackup() {
         if (typeof h.id !== 'string' || typeof h.text !== 'string') continue;
         const id = idFor({ id: h.bookId, key: ((d.books || []).find(x => x.id === h.bookId) || {}).key });
         if (!id) continue;
-        await db.put('highlights', { id: h.id, bookId: id, idx: +h.idx || 0, start: +h.start || 0, text: h.text.slice(0, 2000), createdAt: +h.createdAt || Date.now() }); hn++;
+        await db.put('highlights', { id: h.id, bookId: id, idx: +h.idx || 0, start: +h.start || 0, text: h.text.slice(0, 2000), createdAt: +h.createdAt || Date.now(), reviewedAt: +h.reviewedAt || 0, reviews: +h.reviews || 0, starred: h.starred === true, faded: h.faded === true }); hn++;
       }
       closeSheet(); renderHome(); toast(`Restored ${n} reading places and ${hn} highlights${mine.length ? '' : '. Add the books first, then restore again.'}`);
     } catch (e) { toast('That file could not be restored'); }
@@ -269,6 +293,7 @@ async function boot() {
   $('filePick').onchange = onPick;
   $('btnSearch').onclick = searchSheet;
   $('btnSettings').onclick = settingsSheet;
+  $('btnHl').onclick = () => highlightsSheet(openBook, null, renderHome);
   $('scrim').onclick = closeSheet;
   await initReader(() => renderHome());
   await renderHome();
